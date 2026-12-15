@@ -62,6 +62,12 @@ describe('tripMarkdown', () => {
 		expect(back).toContain('- [ ] Passport · Anna'); // packed, not yet back
 	});
 
+	it('a trip without dates says so and gives the to-dos as a distance', () => {
+		const open = tripMarkdown({ trip: { ...trip, start_date: '', end_date: '' }, items, todos, persons, locale: 'en-GB', t });
+		expect(open).toContain('Chia · trip.dates_open');
+		expect(open).toContain('- [ ] Check in · todo.days_before');
+	});
+
 	it('leaves the to-dos out when the trip has none', () => {
 		expect(tripMarkdown({ trip: { ...trip, todos_enabled: false }, items, todos, persons, locale: 'en-GB', t })).not.toContain('Before departure');
 	});

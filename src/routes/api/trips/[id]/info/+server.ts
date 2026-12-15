@@ -13,6 +13,6 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		const pos = await locateCountry(trip.country, countryName(trip.country, 'en'));
 		if (pos) location = { ...pos, precision: 'country' };
 	}
-	const days = location && location.precision === 'place' ? await dailyWeather(location.lat, location.lon, trip.start_date, trip.end_date) : [];
+	const days = location && location.precision === 'place' && trip.start_date && trip.end_date ? await dailyWeather(location.lat, location.lon, trip.start_date, trip.end_date) : [];
 	return Response.json({ location, days, weatherEnabled: config.weatherEnabled });
 };

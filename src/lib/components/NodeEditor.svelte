@@ -10,7 +10,13 @@
 		persons,
 		bags,
 		canEdit,
+		canIndent = false,
+		canOutdent = false,
+		canConvert = false,
 		onpatch,
+		onindent,
+		onoutdent,
+		onconvert,
 		ondelete,
 		onclose
 	}: {
@@ -18,7 +24,14 @@
 		persons: Person[];
 		bags: Bag[];
 		canEdit: boolean;
+		/** where the node sits in the tree: one level in / out, item ↔ category */
+		canIndent?: boolean;
+		canOutdent?: boolean;
+		canConvert?: boolean;
 		onpatch: (patch: Partial<TemplateNode>) => void;
+		onindent?: () => void;
+		onoutdent?: () => void;
+		onconvert?: () => void;
 		ondelete: () => void;
 		onclose: () => void;
 	} = $props();
@@ -35,6 +48,19 @@
 		<label for="nname">{t('template.name')}</label>
 		<input id="nname" bind:value={name} disabled={!canEdit} onchange={() => name.trim() && onpatch({ name })} />
 	</div>
+
+	{#if canEdit && onconvert}
+		<fieldset class="structure">
+			<legend>{t('template.structure')}</legend>
+			<div class="row wrap">
+				<button class="btn small" onclick={onoutdent} disabled={!canOutdent}>⇤ {t('template.outdent')}</button>
+				<button class="btn small" onclick={onindent} disabled={!canIndent}>⇥ {t('template.indent')}</button>
+				<button class="btn small" onclick={onconvert} disabled={!canConvert}>{isItem ? `📁 ${t('template.to_group')}` : `• ${t('template.to_item')}`}</button>
+			</div>
+			<p class="tiny muted">{t(isItem ? (canConvert ? 'template.to_group_hint' : 'template.err.depth') : canConvert ? 'template.structure_hint' : 'template.to_item_blocked')}</p>
+		</fieldset>
+	{/if}
+
 
 	{#if isItem}
 		<div class="grid-2">
@@ -115,11 +141,15 @@
 </Sheet>
 
 <style>
-	fieldset.qty {
+	fieldset.qty,
+	fieldset.structure {
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		padding: 0.6rem 0.75rem;
 		margin: 0 0 0.9rem;
+	}
+	fieldset.structure p {
+		margin: 0.5rem 0 0;
 	}
 	legend {
 		font-weight: 600;

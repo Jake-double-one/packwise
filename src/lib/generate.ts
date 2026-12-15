@@ -113,8 +113,17 @@ export function computeQty(node: Pick<TemplateNode, 'qty' | 'qty_mode' | 'qty_ex
 	return Math.max(1, q);
 }
 
+/** Quantity while a trip has no dates yet: the rule per day / night cannot apply, the plain number stands. */
+export function baseQty(node: Pick<TemplateNode, 'qty' | 'qty_mode' | 'qty_extra' | 'qty_max'>): number {
+	return computeQty({ ...node, qty_mode: 'fixed' }, 0, 0, 0);
+}
+
+/** A trip that is planned but has no dates yet (stored as empty strings). */
+export const undated = (trip: { start_date: string; end_date?: string }) => !trip.start_date;
+
 export function generate(input: GenerateInput): GenerateResult {
 	const { t, settings } = input;
+	const open = !input.startDate || !input.endDate;
 	const { days, nights } = tripLength(input.startDate, input.endDate);
 	const travelling = input.persons.filter((p) => settings.persons.includes(p.id));
 	// "adults" is always derived from who travels (older trips did not store it)
@@ -229,7 +238,7 @@ export function generate(input: GenerateInput): GenerateResult {
 			}
 
 			includedNodes.push(node);
-			const qty = computeQty(node, days, nights, settings.laundryDays);
+			const qty = open ? baseQty(node) : computeQty(node, days, nights, settings.laundryDays);
 			const base = {
 				parentKey,
 				kind: 'item' as const,
@@ -404,10 +413,11 @@ export function generateTodos(templates: TodoTemplate[], settings: TripSettings)
 		.map((t) => ({ template_id: t.id, name: t.name, days_before: t.days_before, phase: t.phase, person_id: t.person_id, note: t.note }));
 }
 
-/** Due date of a to-do as ISO date: days before the start – or, before heading home, before the end. */
+/** Due date of a to-do as ISO date: days before the start – or, before heading home, before the end. Empty while the trip has no dates. */
 export function todoDue(anchorDate: string, daysBefore: number): string {
-	const d = new Date(Date.parse(`${anchorDate}T00:00:00Z`) - daysBefore * 86_400_000);
-	return d.toISOString().slice(0, 10);
+	const ms = Date.parse(`${anchorDate}T00:00:00Z`);
+	if (Number.isNaN(ms)) return '';
+	return new Date(ms - daysBefore * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** The date a to-do counts down to. */

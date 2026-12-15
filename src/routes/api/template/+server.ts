@@ -3,6 +3,7 @@ import { canEditTemplate } from '#lib/server/auth.js';
 import { tx } from '#lib/server/db.js';
 import { publish } from '#lib/server/realtime.js';
 import {
+	convertTemplateNode,
 	deleteTemplateNode,
 	getTemplateNode,
 	insertTemplateNode,
@@ -26,7 +27,8 @@ type Op =
 	| { op: 'add'; parent_id: string | null; kind: 'group' | 'item'; name: string; patch?: Record<string, unknown> }
 	| { op: 'update'; id: string; patch: Record<string, unknown> }
 	| { op: 'delete'; id: string }
-	| { op: 'move'; id: string; parent_id: string | null; index: number };
+	| { op: 'move'; id: string; parent_id: string | null; index: number }
+	| { op: 'convert'; id: string; kind: 'group' | 'item' };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const hh = locals.household;
@@ -96,6 +98,18 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 					const updated = updateTemplateNode(hh.id, s.id, s.id === node.id ? { parent_id: parentId, sort: i + 1 } : { sort: i + 1 });
 					if (updated) upsert.push(updated);
 				});
+				break;
+			}
+			case 'convert': {
+				const node = getTemplateNode(hh.id, body.id);
+				if (!node) error(404);
+				const kind = body.kind === 'group' ? 'group' : 'item';
+				if (node.kind !== kind) {
+					if (kind === 'group') checkParent(node.parent_id, 'group');
+					// only an empty category can become an item – its contents would have nowhere to go
+					else if (listTemplate(hh.id).some((n) => n.parent_id === node.id)) error(400, 'template.err.not_empty');
+					upsert.push(convertTemplateNode(hh.id, node.id, kind)!);
+				} else upsert.push(node);
 				break;
 			}
 			default:

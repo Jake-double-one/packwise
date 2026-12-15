@@ -8,10 +8,13 @@
 	const i18n = useI18n();
 	const { t } = i18n;
 	const today = new Date().toISOString().slice(0, 10);
-	const sharedNow = $derived(data.shared.filter((tr) => tr.end_date >= today));
-	const upcoming = $derived(data.trips.filter((tr) => tr.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date)));
+	/** planned ahead without dates (stored as empty strings) – neither upcoming nor over */
+	const open = (tr: { start_date: string }) => !tr.start_date;
+	const sharedNow = $derived(data.shared.filter((tr) => open(tr) || tr.end_date >= today));
+	const upcoming = $derived(data.trips.filter((tr) => !open(tr) && tr.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date)));
+	const someday = $derived(data.trips.filter(open).sort((a, b) => a.name.localeCompare(b.name)));
 	/** finished trips move into the (collapsed) archive, newest first, by year */
-	const past = $derived([...data.trips, ...data.shared].filter((tr) => tr.end_date < today).sort((a, b) => b.start_date.localeCompare(a.start_date)));
+	const past = $derived([...data.trips, ...data.shared].filter((tr) => !open(tr) && tr.end_date < today).sort((a, b) => b.start_date.localeCompare(a.start_date)));
 	const pastByYear = $derived(
 		past.reduce<[string, typeof past][]>((acc, tr) => {
 			const year = tr.start_date.slice(0, 4);
@@ -23,6 +26,7 @@
 	);
 
 	function countdown(start: string, end: string) {
+		if (!start) return '';
 		const days = Math.round((Date.parse(start) - Date.parse(today)) / 86_400_000);
 		if (days > 0) return t('trips.in_days', { count: days });
 		if (end >= today) return t('trips.ongoing');
@@ -75,7 +79,7 @@
 			<div class="flag">{countryFlag(tr.country)}</div>
 			<div class="grow info">
 				<strong>{tr.name}</strong>
-				<div class="small muted">{tr.destination ? `${tr.destination} · ` : ''}{formatRange(tr.start_date, tr.end_date, i18n.locale)}</div>
+				<div class="small muted">{tr.destination ? `${tr.destination} · ` : ''}{open(tr) ? `📅 ${t('trip.dates_open')}` : formatRange(tr.start_date, tr.end_date, i18n.locale)}</div>
 				<div class="row tiny meta">
 					{#if countdown(tr.start_date, tr.end_date)}<span class="badge">{countdown(tr.start_date, tr.end_date)}</span>{/if}
 					{#if tr.weather}<span>{weatherIcon(tr.weather)} {Math.round(tr.weather.avgMax)}° / {Math.round(tr.weather.avgMin)}°</span>{/if}
@@ -101,6 +105,10 @@
 	{#if upcoming.length}
 		<h2 class="section">{t('trips.upcoming')}</h2>
 		<div class="stack">{#each upcoming as tr (tr.id)}{@render tripCard(tr)}{/each}</div>
+	{/if}
+	{#if someday.length}
+		<h2 class="section">📅 {t('trips.undated')}</h2>
+		<div class="stack">{#each someday as tr (tr.id)}{@render tripCard(tr)}{/each}</div>
 	{/if}
 	{#if past.length}
 		<details class="archive">

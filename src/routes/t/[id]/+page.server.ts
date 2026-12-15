@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// guests see the trip, not the household's template
 	const template = member
 		? Object.fromEntries(
-				listTemplate(hh.id).map((n) => [n.id, { name: n.name, bag_id: n.bag_id, note: n.note, needs_power: n.needs_power, consumable: n.consumable }])
+				listTemplate(hh.id).map((n) => [n.id, { kind: n.kind, name: n.name, bag_id: n.bag_id, note: n.note, needs_power: n.needs_power, consumable: n.consumable }])
 			)
 		: {};
 	return {

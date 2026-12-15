@@ -27,7 +27,7 @@ export function tripMarkdown({ trip, items, todos, persons, locale, t }: Markdow
 	const out: string[] = [];
 	const flag = countryFlag(trip.country);
 	out.push(`# ${flag ? `${flag} ` : ''}${trip.name}`.trim());
-	out.push([trip.destination, formatRange(trip.start_date, trip.end_date, locale)].filter(Boolean).join(' · '));
+	out.push([trip.destination, trip.start_date ? formatRange(trip.start_date, trip.end_date, locale) : t('trip.dates_open')].filter(Boolean).join(' · '));
 
 	// to-dos of this phase, soonest due last (as on screen)
 	const phaseTodos = todos.filter((td) => (td.phase === 'return') === returning).sort((a, b) => b.days_before - a.days_before || a.name.localeCompare(b.name));
@@ -35,7 +35,11 @@ export function tripMarkdown({ trip, items, todos, persons, locale, t }: Markdow
 		out.push('', `## ${returning ? '🏠' : '✅'} ${t(returning ? 'todo.title_return' : 'todo.title')}`);
 		const anchor = todoAnchor(trip, returning ? 'return' : 'pack');
 		for (const td of phaseTodos) {
-			const due = formatDate(todoDue(anchor, td.days_before), locale, { weekday: 'short', day: 'numeric', month: 'short' });
+			const due = anchor
+				? formatDate(todoDue(anchor, td.days_before), locale, { weekday: 'short', day: 'numeric', month: 'short' })
+				: td.days_before === 0
+					? t(returning ? 'todo.return_day' : 'todo.departure_day')
+					: t('todo.days_before', { count: td.days_before });
 			out.push(`- [${td.done ? 'x' : ' '}] ${td.name} · ${due}${suffix(who.get(td.person_id ?? ''), td.note)}`);
 		}
 	}

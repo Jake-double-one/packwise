@@ -10,7 +10,7 @@ Packwise replaces the packing list in your notes app. You maintain **one templat
 
 ## Features
 
-- **Template with up to three levels**: category › subcategory › item group. Items can sit at any level. Supports drag & drop, inline editing and search.
+- **Template with up to three levels**: category › subcategory › item group. Items can sit at any level. Supports drag & drop, inline editing and search; entries can be indented, outdented and turned from an item into a category afterwards.
 - **Smart chips per item**: tap once for *only with*, twice for *never with*. For example, the coffee machine comes along for *car + holiday home* and *never* for *plane*. Dimensions:
   - Getting there
   - Accommodation
@@ -37,6 +37,7 @@ Packwise replaces the packing list in your notes app. You maintain **one templat
 - **Return-trip mode**: a second checkmark for "packed again", so nothing is left in the holiday home. Consumables like sunscreen are left out. The trip suggests it on the last day. The packing list and the to-dos of the return tab can be folded away for the whole household if you don't use them – folded parts don't count towards the progress.
 - **Trip info tab**: an OpenStreetMap map centred on the destination, day-by-day weather (real forecast where available, otherwise the 10-year average for each calendar day) and country facts (sockets, voltage, currency, driving side) and a **By car** card for about 25 countries: speed limits in towns, on country roads, expressways and motorways, alcohol limit, child seat rule and local specialities (e.g. hi-vis vests in Italy, ZTL zones, V16 light in Spain, LEZ registration in Belgium).
 - **Trip notes and editing**: accommodation address (with map and navigation links), a 🚗 rental car (booking number, pick-up and drop-off time and address), phone numbers, booking codes, links and 🔒 secret fields like the Wi-Fi password or key-box code – shared live and available offline. Destination and dates can be changed later; weather and hints follow.
+- **Plan ahead without dates**: tick *No dates yet* when making a trip. The list is there right away; quantities per day or night, weather and due dates follow once the dates are entered.
 - **Offline mode**: installable PWA. Open lists keep working without a connection. Checks, new items and to-dos are queued and synced automatically once you're back online.
 - **Template sync**: *↑ Template* on new items. On delete, Packwise asks *only this trip* or *also from the template*. Changed items can update the template.
 - **Import with review step**: plain text, Markdown, `.txt` files, OneNote / Word pastes (nested lists are kept) and Packwise JSON. You check every line, fix levels and untick duplicates before anything is saved. Or pick categories and items from the template of another of your households – they come with all their rules.
@@ -223,7 +224,7 @@ The full license texts of everything Packwise ships – browser and server code,
 1. Den Compose-Block oben in Portainer als Stack einfügen. `DEFAULT_LANG: de` setzen; das gemeinsame Passwort fragt der Einrichtungsassistent ab (oder `APP_PASSWORD` setzen).
 2. `http://<server>:8080` öffnen. Der Einrichtungsassistent fragt Name, Haushalt, Heimatland und Starter-Template ab.
 3. Unter **Template** die eigene Liste pflegen oder unter **Import** die OneNote-Liste einfügen. Vor dem Speichern wird alles geprüft. Wer mehrere Haushalte hat, kann unter **Import → Anderer Haushalt** Kategorien und Artikel samt Regeln aus dem anderen Template übernehmen.
-4. **Neue Reise**: Ziel, Datum, Mitreisende, Anreise und Unterkunft wählen. Die Vorschau zeigt, was warum eingepackt wird, und bezieht Wetter, Adapter und Vignetten mit ein.
+4. **Neue Reise**: Ziel, Datum, Mitreisende, Anreise und Unterkunft wählen. Steht das Datum noch nicht fest, einfach **Datum steht noch nicht fest** anhaken und später nachtragen. Die Vorschau zeigt, was warum eingepackt wird, und bezieht Wetter, Adapter und Vignetten mit ein.
 5. Den Link oder QR-Code teilen und gemeinsam abhaken. Mit **↑ Template** landen neue Artikel fürs nächste Mal im Template.
 6. Optional die **To-dos** einschalten – vor der Abfahrt und vor der Heimreise. Für die Heimreise auf **🏠 Rückreise** umschalten; was ihr dort nicht braucht (Packliste, To-dos), lässt sich für den Haushalt einklappen. Ein **Heimatort** im Haushalt zeigt auf der Rückreise das Wetter zu Hause. Abhaken funktioniert auch **offline**.
 7. **Als App installieren**: Über HTTPS bietet **Einstellungen → Als App installieren** einen Knopf (iPhone: Safari → Teilen → Zum Home-Bildschirm). Sitzt ein Login-Proxy wie Authentik davor, müssen `/manifest.webmanifest` und die Icons ohne Login erreichbar sein.

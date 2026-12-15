@@ -34,7 +34,7 @@ import {
 	updateTripItem
 } from './repo';
 import { sanitizeItemPatch } from './sanitize';
-import { computeQty, generate, generateTodos, type GenerateInput } from '#lib/generate.js';
+import { baseQty, computeQty, generate, generateTodos, undated, type GenerateInput } from '#lib/generate.js';
 import { regionOf } from '#lib/data/countries.js';
 import { classifyClimate, seasonOf, tripLength } from '#lib/weather.js';
 import { weatherFor } from './weather';
@@ -88,11 +88,14 @@ export interface CreateTripInput {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const validDates = (start: string, end: string) => DATE.test(start) && DATE.test(end) && end >= start;
 
 export function sanitizeCreate(body: Record<string, any>, hh: AppHousehold): CreateTripInput {
 	const start = String(body.start ?? '');
 	const end = String(body.end ?? '');
-	if (!DATE.test(start) || !DATE.test(end) || end < start) error(400, 'trip.err.dates');
+	// no dates yet: both empty – quantities per day / night and the weather follow once they are set
+	const open = !start && !end;
+	if (!open && !validDates(start, end)) error(400, 'trip.err.dates');
 	const persons = new Set(listPersons(hh.id).map((p) => p.id));
 	const ctx: Record<string, string[]> = {};
 	for (const [dim, values] of Object.entries((body.settings?.context ?? {}) as Record<string, unknown>)) {
@@ -103,7 +106,7 @@ export function sanitizeCreate(body: Record<string, any>, hh: AppHousehold): Cre
 	const w = body.weather;
 	const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 	const weather: WeatherSummary | null =
-		w && typeof w === 'object'
+		!open && w && typeof w === 'object'
 			? {
 					source: w.source === 'forecast' ? 'forecast' : 'climate',
 					days: num(w.days),
@@ -638,7 +641,9 @@ export async function editTrip(tripId: string, hh: AppHousehold, user: SessionUs
 	const name = body.name !== undefined ? String(body.name).trim().slice(0, 120) || trip.name : trip.name;
 	const start = body.start ?? trip.start_date;
 	const end = body.end ?? trip.end_date;
-	if (!DATE.test(start) || !DATE.test(end) || end < start) error(400, 'trip.err.dates');
+	const open = !start && !end;
+	if (!open && !validDates(start, end)) error(400, 'trip.err.dates');
+	const wasOpen = undated(trip);
 	const placeChanged = body.destination !== undefined || body.country !== undefined || body.lat !== undefined;
 	const destination = body.destination !== undefined ? String(body.destination).trim().slice(0, 200) : trip.destination;
 	const country =
@@ -649,14 +654,17 @@ export async function editTrip(tripId: string, hh: AppHousehold, user: SessionUs
 
 	let weather = trip.weather;
 	const datesChanged = start !== trip.start_date || end !== trip.end_date;
-	if (placeChanged || datesChanged) weather = lat != null && lon != null ? await weatherFor(lat, lon, start, end) : null;
+	if (placeChanged || datesChanged) weather = !open && lat != null && lon != null ? await weatherFor(lat, lon, start, end) : null;
 
-	// automatic context follows the new place / dates; manual choices stay
+	// automatic context follows the new place / dates; manual choices stay.
+	// Without dates there is no season or weather to derive: the chips stay as they were chosen
 	const settings: TripSettings = structuredClone(trip.settings);
-	settings.context.season = [seasonOf(start, end, lat)];
 	const region = regionOf(hh.home_country, country);
 	settings.context.region = region ? [region] : [];
-	settings.context.climate = classifyClimate(weather);
+	if (!open) {
+		settings.context.season = [seasonOf(start, end, lat)];
+		settings.context.climate = classifyClimate(weather);
+	}
 
 	const messages = messagesFor(locale);
 	const { warnings } = generate({
@@ -690,7 +698,21 @@ export async function editTrip(tripId: string, hh: AppHousehold, user: SessionUs
 		now(),
 		tripId
 	);
-	return { upsert: [], removed: [], trip: { name, reload: true }, activity: logActivity(tripId, user?.id ?? null, user?.name ?? '?', 'edited_trip', name) };
+	// the first dates of a trip planned without any: quantities per day / night apply now –
+	// except where somebody already changed the number by hand
+	const upsert: TripItem[] = [];
+	if (wasOpen && !open) {
+		const { days, nights } = tripLength(start, end);
+		const nodes = new Map(listTemplate(hh.id).map((n) => [n.id, n]));
+		for (const it of listTripItems(tripId)) {
+			const node = it.template_id ? nodes.get(it.template_id) : undefined;
+			if (it.kind !== 'item' || !node || node.kind !== 'item' || node.qty_mode === 'fixed' || it.qty !== baseQty(node)) continue;
+			const qty = computeQty(node, days, nights, settings.laundryDays ?? 0);
+			const updated = qty !== it.qty ? updateTripItem(tripId, it.id, { qty }) : null;
+			if (updated) upsert.push(updated);
+		}
+	}
+	return { upsert, removed: [], trip: { name, reload: true }, activity: logActivity(tripId, user?.id ?? null, user?.name ?? '?', 'edited_trip', name) };
 }
 
 /**
@@ -704,7 +726,8 @@ export async function duplicateTrip(srcId: string, hh: AppHousehold, user: Sessi
 	if (!src) error(404, 'trip.not_found');
 	const start = String(body.start ?? '');
 	const end = String(body.end ?? '');
-	if (!DATE.test(start) || !DATE.test(end) || end < start) error(400, 'trip.err.dates');
+	const open = !start && !end;
+	if (!open && !validDates(start, end)) error(400, 'trip.err.dates');
 	const name = String(body.name ?? '').trim().slice(0, 120) || src.name;
 	const id = newId(12);
 	const { days, nights } = tripLength(start, end);
@@ -740,7 +763,8 @@ export async function duplicateTrip(srcId: string, hh: AppHousehold, user: Sessi
 		const copy = (oldParent: string | null, newParent: string | null) => {
 			for (const it of byParent.get(oldParent) ?? []) {
 				const node = it.template_id ? nodes.get(it.template_id) : undefined;
-				const qty = node && node.kind === 'item' && node.qty_mode !== 'fixed' ? computeQty(node, days, nights, laundry) : it.qty;
+				const byRule = node && node.kind === 'item' && node.qty_mode !== 'fixed';
+				const qty = byRule ? (open ? baseQty(node) : computeQty(node, days, nights, laundry)) : it.qty;
 				const created = insertTripItem(id, {
 					kind: it.kind,
 					name: it.name,

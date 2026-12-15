@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRules, computeQty, generate, type GenerateInput } from './generate';
+import { baseQty, checkRules, computeQty, generate, todoDue, undated, type GenerateInput } from './generate';
 import { analysePlugs, regionOf } from './data/countries';
 import { classifyClimate, seasonOf } from './weather';
 import { translate } from './i18n';
@@ -235,5 +235,34 @@ describe('weather helpers', () => {
 		const w = { source: 'climate' as const, days: 7, avgMax: 31, avgMin: 22, maxMax: 35, minMin: 19, rainShare: 0.05, precipProb: null, snowPerDay: 0 };
 		expect(classifyClimate(w)).toEqual(['hot']);
 		expect(classifyClimate({ ...w, avgMax: 1, avgMin: -6, snowPerDay: 2 })).toEqual(['cold', 'snow']);
+	});
+});
+
+describe('a trip without dates yet', () => {
+	const socks = node({ name: 'Socks', qty: 1, qty_mode: 'per_day', qty_extra: 1 });
+	const pyjamas = node({ name: 'Pyjamas', qty: 0.5, qty_mode: 'per_night' });
+	const towels = node({ name: 'Towels', qty: 3 });
+
+	it('uses the plain number instead of the rule per day or night', () => {
+		const res = generate(input([socks, pyjamas, towels], { startDate: '', endDate: '' }));
+		const qty = Object.fromEntries(res.items.filter((i) => i.kind === 'item').map((i) => [i.name, i.qty]));
+		expect(qty).toEqual({ Socks: 1, Pyjamas: 1, Towels: 3 });
+	});
+
+	it('the same template with dates applies the rule', () => {
+		const res = generate(input([socks], { startDate: '2026-07-01', endDate: '2026-07-07' }));
+		expect(res.items.find((i) => i.name === 'Socks')?.qty).toBe(8);
+	});
+
+	it('baseQty rounds up and is at least one', () => {
+		expect(baseQty({ qty: 0.5, qty_mode: 'per_night', qty_extra: 2, qty_max: null })).toBe(1);
+		expect(baseQty({ qty: 2, qty_mode: 'per_day', qty_extra: 3, qty_max: null })).toBe(2);
+	});
+
+	it('has no due dates and is recognised by its empty start', () => {
+		expect(todoDue('', 3)).toBe('');
+		expect(todoDue('2026-07-10', 3)).toBe('2026-07-07');
+		expect(undated({ start_date: '' })).toBe(true);
+		expect(undated({ start_date: '2026-07-10' })).toBe(false);
 	});
 });

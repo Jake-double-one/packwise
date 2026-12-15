@@ -261,6 +261,7 @@ export function weatherNeedsRefresh(
 	today = new Date()
 ): boolean {
 	if (!config.weatherEnabled || trip.lat == null || trip.lon == null) return false;
+	if (!trip.start_date || !trip.end_date) return false; // no dates yet – nothing to forecast
 	const t0 = iso(today);
 	if (trip.end_date < t0) return false;
 	if (trip.weather_at && today.getTime() - trip.weather_at < WEATHER_STALE_MS) return false;

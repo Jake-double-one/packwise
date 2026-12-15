@@ -15,7 +15,7 @@
 		<div class="big">✉️</div>
 		{#if data.trip}
 			<h1>{t('invite.trip_title', { trip: data.trip.name })}</h1>
-			<p class="muted">{t('invite.trip_from', { household: data.household })} · {formatRange(data.trip.start_date, data.trip.end_date, i18n.locale)}</p>
+			<p class="muted">{t('invite.trip_from', { household: data.household })} · {data.trip.start_date ? formatRange(data.trip.start_date, data.trip.end_date, i18n.locale) : t('trip.dates_open')}</p>
 			<p class="small muted">{t('invite.trip_hint')}</p>
 		{:else}
 			<h1>{t('invite.title', { household: data.household })}</h1>

@@ -13,8 +13,11 @@
 	const init = () => ({ ...trip });
 	const start0 = init();
 	let name = $state(start0.name);
-	let start = $state(start0.start_date);
-	let end = $state(start0.end_date);
+	const iso = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+	// a trip without dates starts with a suggestion in the fields, in case they are set now
+	let start = $state(start0.start_date || iso(14));
+	let end = $state(start0.end_date || iso(21));
+	let noDates = $state(!start0.start_date);
 	let query = $state(start0.destination);
 	let country = $state(start0.country ?? '');
 	let place = $state<Place | null>(null);
@@ -23,7 +26,7 @@
 
 	async function save() {
 		saving = true;
-		const patch: Record<string, unknown> = { op: 'editTrip', name, start, end };
+		const patch: Record<string, unknown> = { op: 'editTrip', name, start: noDates ? '' : start, end: noDates ? '' : end };
 		if (placeTouched || country !== (start0.country ?? '')) {
 			// a chosen place, else typed text, else (only the country was switched) the country's name
 			patch.destination = place
@@ -52,22 +55,31 @@
 	{#if !placeTouched && trip.lat != null}
 		<p class="tiny muted">📍 {t('trip.edit_place_kept')}</p>
 	{/if}
-	<div class="grid-2">
-		<div class="field">
-			<label for="tstart">{t('wizard.start')}</label>
-			<input id="tstart" type="date" bind:value={start} onchange={() => end < start && (end = start)} />
+	{#if !noDates}
+		<div class="grid-2">
+			<div class="field">
+				<label for="tstart">{t('wizard.start')}</label>
+				<input id="tstart" type="date" bind:value={start} onchange={() => end < start && (end = start)} />
+			</div>
+			<div class="field">
+				<label for="tend">{t('wizard.end')}</label>
+				<input id="tend" type="date" bind:value={end} min={start} />
+			</div>
 		</div>
-		<div class="field">
-			<label for="tend">{t('wizard.end')}</label>
-			<input id="tend" type="date" bind:value={end} min={start} />
-		</div>
-	</div>
-	<p class="small muted">ℹ️ {t('trip.edit_hint')}</p>
+	{/if}
+	<label class="check field"><input type="checkbox" bind:checked={noDates} /> 📅 {t('wizard.undated')}</label>
+	{#if noDates}
+		<p class="small muted">ℹ️ {t('wizard.undated_hint')}</p>
+	{:else if !trip.start_date}
+		<p class="small muted">ℹ️ {t('trip.first_dates_hint')}</p>
+	{:else}
+		<p class="small muted">ℹ️ {t('trip.edit_hint')}</p>
+	{/if}
 
 	{#snippet footer()}
 		<div class="row between">
 			<button class="btn" onclick={onclose}>{t('common.back')}</button>
-			<button class="btn primary" onclick={save} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
+			<button class="btn primary" onclick={save} disabled={saving || (!noDates && (!start || !end))}>{saving ? t('common.saving') : t('common.save')}</button>
 		</div>
 	{/snippet}
 </Sheet>

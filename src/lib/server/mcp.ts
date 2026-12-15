@@ -72,6 +72,7 @@ function apply(ctx: Ctx, tripId: string, hh: AppHousehold, op: TripOp) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+const when = (trip: { start_date: string; end_date: string }) => (trip.start_date ? `${trip.start_date} to ${trip.end_date}` : 'no dates yet');
 
 // ── tools ────────────────────────────────────────────────────────────────────
 
@@ -89,21 +90,21 @@ const TOOLS: Tool[] = [
 			const lines: string[] = [];
 			for (const hh of hhs) {
 				const trips = listTrips(hh.id, hh.collapsed)
-					.filter((tr) => args.include_past || tr.end_date >= today())
-					.sort((a, b) => a.start_date.localeCompare(b.start_date));
+					.filter((tr) => args.include_past || !tr.end_date || tr.end_date >= today())
+					.sort((a, b) => (a.start_date || '9999').localeCompare(b.start_date || '9999'));
 				lines.push(`# ${hh.name}`);
 				if (!trips.length) lines.push('(no trips)');
 				for (const tr of trips) {
 					lines.push(
-						`- ${tr.name} — id: ${tr.id} — ${tr.destination || (tr.country ? countryName(tr.country, ctx.locale) : '?')}, ${tr.start_date} to ${tr.end_date}, ${tr.withTodos ? 'done' : 'packed'} ${tr.done}/${tr.total}${tr.phase === 'return' ? ', return trip in progress' : ''}`
+						`- ${tr.name} — id: ${tr.id} — ${tr.destination || (tr.country ? countryName(tr.country, ctx.locale) : '?')}, ${when(tr)}, ${tr.withTodos ? 'done' : 'packed'} ${tr.done}/${tr.total}${tr.phase === 'return' ? ', return trip in progress' : ''}`
 					);
 				}
 			}
 			if (!args.household) {
-				const shared = listSharedTrips(ctx.user.id).filter((tr) => args.include_past || tr.end_date >= today());
+				const shared = listSharedTrips(ctx.user.id).filter((tr) => args.include_past || !tr.end_date || tr.end_date >= today());
 				if (shared.length) {
 					lines.push('# Shared with me');
-					for (const tr of shared) lines.push(`- ${tr.name} — id: ${tr.id} — from ${tr.household_name}, ${tr.start_date} to ${tr.end_date}, ${tr.withTodos ? 'done' : 'packed'} ${tr.done}/${tr.total}`);
+					for (const tr of shared) lines.push(`- ${tr.name} — id: ${tr.id} — from ${tr.household_name}, ${when(tr)}, ${tr.withTodos ? 'done' : 'packed'} ${tr.done}/${tr.total}`);
 				}
 			}
 			return lines.join('\n');
@@ -133,7 +134,7 @@ const TOOLS: Tool[] = [
 			const who = typeof args.traveller === 'string' ? args.traveller.trim().toLowerCase() : '';
 			const keep = (it: TripItem) =>
 				(!args.only_open || !done(it)) && (!who || (persons.get(it.person_id ?? '') ?? '').toLowerCase() === who);
-			const lines: string[] = [`# ${trip.name} (${trip.start_date} – ${trip.end_date})${returning ? ' — return trip: [x] = packed again' : ''}`];
+			const lines: string[] = [`# ${trip.name} (${when(trip)})${returning ? ' — return trip: [x] = packed again' : ''}`];
 			const walk = (pid: string | null, depth: number): boolean => {
 				let any = false;
 				for (const n of tree.get(pid) ?? []) {
@@ -164,7 +165,7 @@ const TOOLS: Tool[] = [
 			const persons = listPersons(hh.id).filter((p) => trip.settings.persons.includes(p.id));
 			const land = trip.country ? countryName(trip.country, ctx.locale) : '';
 			const place = trip.destination && trip.destination !== land ? `${trip.destination}${land ? ` (${land})` : ''}` : land || trip.destination || '-';
-			const lines = [`# ${trip.name}`, `Destination: ${place}`, `Dates: ${trip.start_date} to ${trip.end_date}`];
+			const lines = [`# ${trip.name}`, `Destination: ${place}`, `Dates: ${when(trip)}`];
 			lines.push(`Travellers: ${persons.map((p) => `${p.name} (${p.kind})`).join(', ') || '-'}`);
 			const chips = Object.entries(trip.settings.context)
 				.filter(([, v]) => v?.length)
@@ -298,7 +299,7 @@ const TOOLS: Tool[] = [
 			type: 'object',
 			properties: {
 				destination: { ...str, description: 'Place, e.g. "Palma de Mallorca" or "Kühlungsborn"' },
-				start: { ...str, description: 'YYYY-MM-DD' },
+				start: { ...str, description: 'YYYY-MM-DD. Leave start and end out for a trip without dates yet (quantities per day/night and weather follow once dates are set).' },
 				end: { ...str, description: 'YYYY-MM-DD' },
 				name: { ...str, description: 'Name of the trip (optional)' },
 				country: { ...str, description: 'ISO country code if the place is ambiguous, e.g. "ES"' },
@@ -310,19 +311,21 @@ const TOOLS: Tool[] = [
 				todos: { type: 'boolean', description: 'Add the to-dos before departure' },
 				household: { ...str, description: 'Household name (optional)' }
 			},
-			required: ['destination', 'start', 'end'],
+			required: ['destination'],
 			additionalProperties: false
 		},
 		run: async (args, ctx) => {
 			const hh = householdFor(ctx, args.household);
 			const start = String(args.start ?? '');
 			const end = String(args.end ?? '');
-			if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) throw new ToolError('start and end must be dates (YYYY-MM-DD), end not before start.');
+			// both left out: a trip without dates yet
+			const open = !start && !end;
+			if (!open && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start)) throw new ToolError('start and end must be dates (YYYY-MM-DD), end not before start – or leave both out for a trip without dates yet.');
 			const wantedCountry = typeof args.country === 'string' && COUNTRIES[args.country.trim().toUpperCase()] ? args.country.trim().toUpperCase() : null;
 			const places = await geocode(String(args.destination ?? ''), ctx.locale);
 			const place = places.find((p) => !wantedCountry || p.country_code === wantedCountry) ?? null;
 			const country = place?.country_code ?? wantedCountry;
-			const weather = place ? await weatherFor(place.lat, place.lon, start, end) : null;
+			const weather = place && !open ? await weatherFor(place.lat, place.lon, start, end) : null;
 			const all = listPersons(hh.id);
 			const names: string[] = Array.isArray(args.travellers) ? args.travellers.map((n: unknown) => String(n).trim().toLowerCase()) : [];
 			const persons = names.length ? all.filter((p) => names.includes(p.name.toLowerCase())) : all;
@@ -346,7 +349,7 @@ const TOOLS: Tool[] = [
 							stay: pick('stay', args.stay),
 							activity: pick('activity', args.activities),
 							climate: classifyClimate(weather),
-							season: [seasonOf(start, end, place?.lat)],
+							season: open ? [] : [seasonOf(start, end, place?.lat)],
 							region: region ? [region] : [],
 							travelers: [...new Set(persons.map((p) => p.kind))]
 						},

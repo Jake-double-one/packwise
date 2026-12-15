@@ -10,7 +10,8 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async ({ locals, params }) => {
 	const { trip, hh } = tripAccess(locals, params.id);
-	const over = trip.end_date < new Date().toISOString().slice(0, 10);
+	// a trip without dates has no way back to forecast either
+	const over = !trip.end_date || trip.end_date < new Date().toISOString().slice(0, 10);
 	const [fresh, home] = await Promise.all([
 		weatherNeedsRefresh(trip) ? weatherFor(trip.lat!, trip.lon!, trip.start_date, trip.end_date) : Promise.resolve(null),
 		!over && hh.home_lat != null && hh.home_lon != null ? homeWeatherFor(hh.home_lat, hh.home_lon, trip.end_date) : Promise.resolve(null)

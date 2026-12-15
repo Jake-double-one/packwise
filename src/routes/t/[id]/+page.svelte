@@ -154,8 +154,11 @@
 	/** to-dos in the template (of this phase) that this trip doesn't have – made after the trip, or the trip is older than the list */
 	const missingTemplateTodos = $derived(todoTemplates.filter((tt) => tt.phase === (returning ? 'return' : 'pack') && !todos.some((td) => td.template_id === tt.id)).length);
 	const today = new Date().toISOString().slice(0, 10);
-	const daysUntil = $derived(Math.round((Date.parse(data.trip.start_date) - Date.parse(today)) / 86_400_000));
-	const homeward = $derived(!returning && today >= data.trip.end_date.slice(0, 10) && Date.parse(today) - Date.parse(data.trip.end_date) < 3 * 86_400_000);
+	/** planned ahead without dates: no countdown, no due dates, quantities per day / night not applied yet */
+	const noDates = $derived(!data.trip.start_date);
+	let editTrip = $state(false);
+	const daysUntil = $derived(noDates ? 0 : Math.round((Date.parse(data.trip.start_date) - Date.parse(today)) / 86_400_000));
+	const homeward = $derived(!noDates && !returning && today >= data.trip.end_date.slice(0, 10) && Date.parse(today) - Date.parse(data.trip.end_date) < 3 * 86_400_000);
 	const sortedTodos = $derived(
 		[...phaseTodos]
 			.filter((td) => !query.trim() || td.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -304,7 +307,7 @@
 		if (r.template) {
 			const next = { ...template };
 			for (const id of r.template.removed) delete next[id];
-			for (const n of r.template.upsert) next[n.id] = { name: n.name, bag_id: n.bag_id, note: n.note, needs_power: n.needs_power, consumable: n.consumable };
+			for (const n of r.template.upsert) next[n.id] = { kind: n.kind, name: n.name, bag_id: n.bag_id, note: n.note, needs_power: n.needs_power, consumable: n.consumable };
 			template = next;
 		}
 		if (r.todoTemplate) {
@@ -466,6 +469,8 @@
 		if (it.origin === 'auto') return 'auto';
 		const tpl = it.template_id ? template[it.template_id] : undefined;
 		if (!tpl) return 'new';
+		// the template entry was turned into a category (or back) since: nothing to compare or sync
+		if (tpl.kind !== it.kind) return 'linked';
 		// personal items are moved into each traveller's own bag on purpose – that is no deviation
 		const tplBag = tpl.bag_id ? bagById.get(tpl.bag_id) : undefined;
 		const bagDiffers = (tpl.bag_id ?? null) !== (it.bag_id ?? null) && !(tplBag?.person_id && it.person_id);
@@ -555,6 +560,8 @@
 
 	function dueInfo(td: TripTodo): { label: string; cls: string } {
 		const due = todoDue(todoAnchor(data.trip, td.phase), td.days_before);
+		// no dates yet: the distance to the (open) day instead of a date
+		if (!due) return { label: td.days_before === 0 ? t(td.phase === 'return' ? 'todo.return_day' : 'todo.departure_day') : t('todo.days_before', { count: td.days_before }), cls: '' };
 		const diff = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
 		const date = formatDate(due, i18n.locale, { weekday: 'short', day: 'numeric', month: 'short' });
 		if (td.done) return { label: date, cls: '' };
@@ -832,7 +839,7 @@
 				</h1>
 				{#if data.isGuest}<p class="guest-badge tiny">🤝 {t('guests.banner', { household: data.hostHousehold })}</p>{/if}
 				<p class="muted small meta">
-					{#if data.trip.destination}{data.trip.destination}{' · '}{/if}{formatRange(data.trip.start_date, data.trip.end_date, i18n.locale)}
+					{#if data.trip.destination}{data.trip.destination}{' · '}{/if}{noDates ? `📅 ${t('trip.dates_open')}` : formatRange(data.trip.start_date, data.trip.end_date, i18n.locale)}
 					{#if daysUntil > 0} · <strong>{t('trips.in_days', { count: daysUntil })}</strong>{/if}
 				</p>
 			</div>
@@ -878,7 +885,7 @@
 	</header>
 
 	{#if tab === 'info'}
-		<TripInfo trip={data.trip} {notes} homeCountry={data.homeCountry} canEdit={true} canDuplicate={data.canDelete} {send} />
+		<TripInfo trip={data.trip} {notes} homeCountry={data.homeCountry} canEdit={true} canDuplicate={data.canDelete} bind:editing={editTrip} {send} />
 	{:else}
 	{@const shownWeather = returning ? homeWeather : weather}
 	{#if shownWeather || data.trip.warnings.length}
@@ -903,6 +910,12 @@
 		<div class="alert warning no-print small">📴 {queue.length ? t('offline.pending', { count: queue.length }) : t('offline.banner')}</div>
 	{/if}
 
+	{#if noDates}
+		<div class="alert no-print row wrap small pk-hide">
+			<span class="grow">📅 {t('trip.undated_banner')}</span>
+			<button class="btn small" onclick={() => { tab = 'info'; editTrip = true; }}>{t('trip.set_dates')}</button>
+		</div>
+	{/if}
 	{#if homeward}
 		<div class="alert success no-print row wrap pk-hide">
 			<span class="grow">🏠 {t('trip.homeward')}</span>

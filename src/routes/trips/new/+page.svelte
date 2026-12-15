@@ -28,6 +28,10 @@
 	let nameTouched = $state(false);
 	let start = $state(addDays(iso(new Date()), 14));
 	let end = $state(addDays(iso(new Date()), 21));
+	/** planning ahead: no dates yet – quantities per day / night, weather and due dates follow later */
+	let noDates = $state(false);
+	const from = $derived(noDates ? '' : start);
+	const to = $derived(noDates ? '' : end);
 	// everyone travels by default (initial value only; the page is not reused across households)
 	const everyone = () => data.persons.map((p) => p.id);
 	let persons = new SvelteSet<string>(everyone());
@@ -50,15 +54,15 @@
 
 	$effect(() => {
 		if (!nameTouched) {
-			const year = start.slice(0, 4);
-			name = destination ? `${place?.name ?? destination} ${year}` : '';
+			const year = from.slice(0, 4);
+			name = destination ? `${place?.name ?? destination} ${year}`.trim() : '';
 		}
 	});
 
 	// ── auto context ────────────────────────────────────────────────────────
 	const auto = $derived<TripContext>({
 		climate: classifyClimate(weather),
-		season: [seasonOf(start, end, place?.lat)],
+		season: noDates ? [] : [seasonOf(start, end, place?.lat)],
 		region: [regionOf(data.homeCountry, country)].filter((x): x is string => !!x),
 		travelers: [...new Set(data.persons.filter((p) => persons.has(p.id)).map((p) => p.kind))]
 	});
@@ -75,8 +79,8 @@
 	// ── weather ─────────────────────────────────────────────────────────────
 	$effect(() => {
 		const p = place;
-		const s = start;
-		const e = end;
+		const s = from;
+		const e = to;
 		if (!p || !s || !e || e < s || !data.weatherEnabled) {
 			weather = null;
 			return;
@@ -117,8 +121,8 @@
 			persons: data.persons,
 			bags: data.bags,
 			settings,
-			startDate: start,
-			endDate: end,
+			startDate: from,
+			endDate: to,
 			homeCountry: data.homeCountry,
 			destCountry: country,
 			weather,
@@ -161,8 +165,8 @@
 				country,
 				lat: place?.lat ?? null,
 				lon: place?.lon ?? null,
-				start,
-				end,
+				start: from,
+				end: to,
 				settings,
 				weather,
 				forceInclude: [...forceIn],
@@ -186,17 +190,21 @@
 			<section class="card">
 				<h2>📍 {t('wizard.where')}</h2>
 				<PlaceSearch bind:place bind:country={manualCountry} bind:query />
-				<div class="grid-2">
-					<div class="field">
-						<label for="start">{t('wizard.start')}</label>
-						<input id="start" type="date" bind:value={start} onchange={() => end < start && (end = start)} />
+				{#if !noDates}
+					<div class="grid-2">
+						<div class="field">
+							<label for="start">{t('wizard.start')}</label>
+							<input id="start" type="date" bind:value={start} onchange={() => end < start && (end = start)} />
+						</div>
+						<div class="field">
+							<label for="end">{t('wizard.end')}</label>
+							<input id="end" type="date" bind:value={end} min={start} />
+						</div>
 					</div>
-					<div class="field">
-						<label for="end">{t('wizard.end')}</label>
-						<input id="end" type="date" bind:value={end} min={start} />
-					</div>
-				</div>
-				<p class="small muted">{t('wizard.days', { count: days })}, {t('wizard.nights', { count: nights })}</p>
+					<p class="small muted">{t('wizard.days', { count: days })}, {t('wizard.nights', { count: nights })}</p>
+				{/if}
+				<label class="check field"><input type="checkbox" bind:checked={noDates} /> 📅 {t('wizard.undated')}</label>
+				{#if noDates}<p class="small muted">ℹ️ {t('wizard.undated_hint')}</p>{/if}
 				<div class="field">
 					<label for="tname">{t('wizard.name')}</label>
 					<input id="tname" bind:value={name} oninput={() => (nameTouched = true)} placeholder={t('wizard.name_placeholder')} />
@@ -297,14 +305,15 @@
 					</details>
 				{/each}
 
-				{#each [['pack', '✅', 'todo.title', start], ['return', '🏠', 'todo.title_return', end]] as [ph, icon, title, anchor] (ph)}
+				{#each [['pack', '✅', 'todo.title', start], ['return', '🏠', 'todo.title_return', end]] as [ph, icon, title, anchor0] (ph)}
+					{@const anchor = noDates ? '' : anchor0}
 					{@const list = todoPreview.filter((td) => td.phase === ph)}
 					{#if list.length}
 						<details class="pgroup">
 							<summary><strong>{icon} {t(title)}</strong> <span class="tiny muted">{list.length}</span></summary>
 							<ul>
 								{#each list as td}
-									<li class="row"><span class="grow">{td.name}</span><span class="tiny muted">{formatDate(todoDue(anchor, td.days_before), i18n.locale, { day: 'numeric', month: 'short' })}</span></li>
+									<li class="row"><span class="grow">{td.name}</span><span class="tiny muted">{anchor ? formatDate(todoDue(anchor, td.days_before), i18n.locale, { day: 'numeric', month: 'short' }) : td.days_before === 0 ? t(ph === 'return' ? 'todo.return_day' : 'todo.departure_day') : t('todo.days_before', { count: td.days_before })}</span></li>
 								{/each}
 							</ul>
 						</details>

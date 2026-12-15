@@ -106,15 +106,33 @@
 		send({ op: 'move', id: n.id, parent_id: parent.parent_id, index });
 	}
 
-	function indent(n: TemplateNode) {
+	/** levels of categories inside a node, itself included (0 for an item) */
+	function groupHeight(n: TemplateNode): number {
+		if (n.kind !== 'group') return 0;
+		return 1 + Math.max(0, ...(tree.get(n.id) ?? []).map(groupHeight));
+	}
+	/** Where "indent" puts a node: into the nearest category above it on the same level – if the levels allow it. */
+	function indentTarget(n: TemplateNode): TemplateNode | null {
 		const sibs = siblingsOf(n);
 		const prev = sibs
 			.slice(0, sibs.findIndex((s) => s.id === n.id))
 			.reverse()
 			.find((s) => s.kind === 'group');
+		if (!prev) return null;
+		return depthOf(nodes, prev.id) + groupHeight(n) <= MAX_GROUP_DEPTH ? prev : null;
+	}
+	function indent(n: TemplateNode) {
+		const prev = indentTarget(n);
 		if (!prev) return;
 		send({ op: 'move', id: n.id, parent_id: prev.id, index: (tree.get(prev.id) ?? []).length });
 		collapsed.delete(prev.id);
+	}
+	/** An item can become a category where the levels allow one; a category can become an item while it is empty. */
+	function canConvert(n: TemplateNode): boolean {
+		return n.kind === 'item' ? depthOf(nodes, n.parent_id) < MAX_GROUP_DEPTH : !(tree.get(n.id) ?? []).length;
+	}
+	async function convert(n: TemplateNode) {
+		await send({ op: 'convert', id: n.id, kind: n.kind === 'item' ? 'group' : 'item' });
 	}
 
 	async function remove(n: TemplateNode) {
@@ -222,7 +240,8 @@
 								{#if depth < MAX_GROUP_DEPTH}<button class="btn ghost icon" title={t('template.add_subgroup')} onclick={() => addSubgroup(n.id)}>📁</button>{/if}
 								<button class="btn ghost icon" title={t('common.move_up')} onclick={() => move(n, -1)}>↑</button>
 								<button class="btn ghost icon" title={t('common.move_down')} onclick={() => move(n, 1)}>↓</button>
-								{#if n.parent_id}<button class="btn ghost icon" title={t('template.outdent')} onclick={() => outdent(n)}>⇤</button>{/if}
+								{#if indentTarget(n)}<button class="btn ghost icon hide-sm" title={t('template.indent')} aria-label={t('template.indent')} onclick={() => indent(n)}>⇥</button>{/if}
+								{#if n.parent_id}<button class="btn ghost icon" title={t('template.outdent')} aria-label={t('template.outdent')} onclick={() => outdent(n)}>⇤</button>{/if}
 								<button class="btn ghost icon" title={t('common.delete')} onclick={() => remove(n)}>🗑</button>
 							</div>
 						{/if}
@@ -272,8 +291,8 @@
 						<div class="actions">
 							<button class="btn ghost icon" title={t('common.move_up')} onclick={() => move(n, -1)}>↑</button>
 							<button class="btn ghost icon" title={t('common.move_down')} onclick={() => move(n, 1)}>↓</button>
-							<button class="btn ghost icon hide-sm" title={t('template.indent')} onclick={() => indent(n)}>⇥</button>
-							{#if n.parent_id}<button class="btn ghost icon hide-sm" title={t('template.outdent')} onclick={() => outdent(n)}>⇤</button>{/if}
+							{#if indentTarget(n)}<button class="btn ghost icon hide-sm" title={t('template.indent')} aria-label={t('template.indent')} onclick={() => indent(n)}>⇥</button>{/if}
+							{#if n.parent_id}<button class="btn ghost icon hide-sm" title={t('template.outdent')} aria-label={t('template.outdent')} onclick={() => outdent(n)}>⇤</button>{/if}
 						</div>
 					{/if}
 				</div>
@@ -304,6 +323,12 @@
 		bags={data.bags}
 		canEdit={data.canEdit}
 		onpatch={(patch) => send({ op: 'update', id: selected.id, patch })}
+		canIndent={!!indentTarget(selected)}
+		canOutdent={!!selected.parent_id}
+		canConvert={canConvert(selected)}
+		onindent={() => indent(selected)}
+		onoutdent={() => outdent(selected)}
+		onconvert={() => convert(selected)}
 		ondelete={() => remove(selected)}
 		onclose={() => (selectedId = null)}
 	/>

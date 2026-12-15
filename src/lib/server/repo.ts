@@ -183,6 +183,25 @@ export function updateTemplateNode(householdId: string, id: string, patch: Parti
 	return getTemplateNode(householdId, id);
 }
 
+/**
+ * Turns an item into a category or (when it is empty) a category into an item. Name, note and
+ * rules stay; what only an item has (quantity, bag, person, flags) is reset for a category.
+ */
+export function convertTemplateNode(householdId: string, id: string, kind: 'group' | 'item'): TemplateNode | null {
+	if (kind === 'group') {
+		run(
+			`UPDATE template_nodes SET kind = 'group', bag_id = NULL, person_id = NULL, qty = 1, qty_mode = 'fixed', qty_extra = 0, qty_max = NULL,
+			 per_person = 0, needs_power = 0, consumable = 0, not_needed_count = 0, updated_at = ? WHERE household_id = ? AND id = ?`,
+			now(),
+			householdId,
+			id
+		);
+	} else {
+		run(`UPDATE template_nodes SET kind = 'item', updated_at = ? WHERE household_id = ? AND id = ?`, now(), householdId, id);
+	}
+	return getTemplateNode(householdId, id);
+}
+
 export function deleteTemplateNode(householdId: string, id: string) {
 	run('DELETE FROM template_nodes WHERE household_id = ? AND id = ?', householdId, id);
 }

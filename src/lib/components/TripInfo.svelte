@@ -16,6 +16,7 @@
 		homeCountry,
 		canEdit,
 		canDuplicate = canEdit,
+		editing = $bindable(false),
 		send
 	}: {
 		trip: Trip;
@@ -24,9 +25,10 @@
 		canEdit: boolean;
 		/** guests may edit the trip, but a copy would land in someone else's household */
 		canDuplicate?: boolean;
+		/** the edit sheet – can be opened from outside (the "set dates" hint on the list) */
+		editing?: boolean;
 		send: (op: { op: string; [k: string]: unknown }) => Promise<unknown>;
 	} = $props();
-	let editing = $state(false);
 	let duplicating = $state(false);
 	const i18n = useI18n();
 	const { t } = i18n;
@@ -140,6 +142,8 @@
 			{#if hasClimate}<p class="tiny muted">{t('info.climate_hint')}</p>{/if}
 		{:else if info && !info.weatherEnabled}
 			<p class="muted small">{t('info.weather_disabled')}</p>
+		{:else if !trip.start_date}
+			<p class="muted small">📅 {t('info.weather_needs_dates')}</p>
 		{:else if info?.location?.precision === 'country'}
 			<p class="muted small">{t('info.weather_needs_place')}</p>
 			{#if trip.weather}<WeatherCard weather={trip.weather} compact />{/if}
@@ -155,7 +159,13 @@
 		<h2>🧭 {t('info.facts')}</h2>
 		<dl class="facts">
 			<dt>{t('info.when')}</dt>
-			<dd>{formatDate(trip.start_date, i18n.locale, { weekday: 'short', day: 'numeric', month: 'long' })} – {formatDate(trip.end_date, i18n.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })} · {t('wizard.days', { count: dayCount })}, {t('wizard.nights', { count: nights })}</dd>
+			<dd>
+				{#if trip.start_date}
+					{formatDate(trip.start_date, i18n.locale, { weekday: 'short', day: 'numeric', month: 'long' })} – {formatDate(trip.end_date, i18n.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })} · {t('wizard.days', { count: dayCount })}, {t('wizard.nights', { count: nights })}
+				{:else}
+					📅 {t('trip.dates_open')}
+				{/if}
+			</dd>
 			{#if trip.country}
 				<dt>{t('info.country')}</dt>
 				<dd>{countryFlag(trip.country)} {countryName(trip.country, i18n.locale)}</dd>
