@@ -295,6 +295,8 @@ export function applyTripOp(tripId: string, hh: AppHousehold, user: SessionUser 
 				if (existing) return { upsert: [existing], removed: [] };
 				const parent = op.parent_id ? item(op.parent_id) : null;
 				if (parent && parent.kind !== 'group') error(400, 'template.err.parent');
+				// a category made on the trip keeps to the same three levels as the template
+				if (op.kind === 'group' && parent && ancestors(listTripItems(tripId), parent.id).length >= MAX_GROUP_DEPTH) error(400, 'template.err.depth');
 				const created = insertTripItem(tripId, {
 					...sanitizeItemPatch(op.patch ?? {}, ids),
 					kind: op.kind === 'group' ? 'group' : 'item',

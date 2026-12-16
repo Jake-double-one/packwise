@@ -13,6 +13,7 @@
 		ondelete,
 		onpromote,
 		onsync,
+		onaddgroup,
 		onclose,
 		groupNames = []
 	}: {
@@ -25,6 +26,8 @@
 		ondelete: () => void;
 		onpromote: () => void;
 		onsync: () => void;
+		/** categories only, while the three levels allow another one inside */
+		onaddgroup?: () => void;
 		onclose: () => void;
 		/** compact list: one row stands for the same item of several travellers */
 		groupNames?: string[];
@@ -41,6 +44,9 @@
 		<label for="iname">{t('template.name')}</label>
 		<input id="iname" bind:value={name} onchange={() => name.trim() && onpatch({ name })} />
 	</div>
+	{#if onaddgroup}
+		<div class="field"><button class="btn small" onclick={onaddgroup}>📁 {t('template.add_subgroup')}</button></div>
+	{/if}
 	{#if groupNames.length > 1}
 		<p class="small muted">👥 {t('trip.group_edit_hint', { names: groupNames.join(', ') })}</p>
 	{/if}

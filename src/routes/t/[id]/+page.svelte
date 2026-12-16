@@ -12,7 +12,7 @@
 	import { cardHeight, columnCapacity, packOrder, ROW, TITLE_BLOCK, TODO_FRAME } from '#lib/print.js';
 	import { formatDate, formatRange, timeAgo, useI18n } from '#lib/i18n/index.js';
 	import { applyLocal, clientRowId, loadQueue, OFFLINE_OPS, saveQueue, type Op, type TripState } from '#lib/offline.js';
-	import { childrenMap, mergeNodes } from '#lib/tree.js';
+	import { childrenMap, depthOf, MAX_GROUP_DEPTH, mergeNodes } from '#lib/tree.js';
 	import type { Section, TripItem, TripNote, TripPhase, TripTodo, WeatherSummary } from '#lib/types.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import ItemEditor from '#lib/components/ItemEditor.svelte';
@@ -536,6 +536,16 @@
 		await send({ op: 'add', id: clientRowId(), parent_id: parentId, kind: 'item', name, patch });
 	}
 
+	/** A category on this trip only (it can go to the template with ↑). `typed` comes from the quick-add field; without it the name is asked for. */
+	async function addGroup(parentId: string | null, typed = '') {
+		const name = (typed.trim() || prompt(t(parentId ? 'template.new_subgroup' : 'trip.new_group')) || '').trim();
+		if (!name) return;
+		// categories only show in the category view, and a search would hide the new, empty one
+		view = 'category';
+		query = '';
+		await send({ op: 'add', id: clientRowId(), parent_id: parentId, kind: 'group', name });
+	}
+
 	async function addTodo() {
 		const name = newTodo.trim();
 		if (!name) return;
@@ -676,7 +686,7 @@
 
 	// ── paper layout ────────────────────────────────────────────────────────
 	/** the same condition that renders a group card (see groupBlock) */
-	const groupShown = (g: TripItem) => hasVisible(g.id) || (!hideDone && personFilter === null && !q);
+	const groupShown = (g: TripItem) => hasVisible(g.id) || (!q && (!(tree.get(g.id) ?? []).length || (!hideDone && personFilter === null)));
 	const wraps = (it: TripItem) => !!it.note || (returning && it.consumable);
 	function rowsIn(id: string, acc: { rows: number; wrapped: number; subs: number }) {
 		if (compactOn) {
@@ -1142,7 +1152,7 @@
 	{/snippet}
 
 	{#snippet groupBlock(g: TripItem, depth: number)}
-		{#if hasVisible(g.id) || (!hideDone && personFilter === null && !q)}
+		{#if groupShown(g)}
 			{@const c = countIn(g.id)}
 			{@const cols = compactOn ? columnsFor(depth === 1 ? g.id : rootOf(g)) : []}
 			<section
@@ -1235,6 +1245,7 @@
 
 	<form class="card quick no-print row pk-hide" onsubmit={async (e) => { e.preventDefault(); const n = quickAdd; quickAdd = ''; await addItem(null, n, view === 'person' && personFilter ? { person_id: personFilter } : {}); }}>
 		<input class="grow" placeholder={t('trip.quick_add')} aria-label={t('trip.quick_add')} bind:value={quickAdd} />
+		<button type="button" class="btn" aria-label={t('trip.add_group')} title={t('trip.add_group')} onclick={async () => { const n = quickAdd; quickAdd = ''; await addGroup(null, n); }}>📁</button>
 		<button class="btn primary" aria-label={t('common.add')} title={t('common.add')}>+</button>
 	</form>
 	{/if}
@@ -1265,6 +1276,7 @@
 		onpatch={patchEditing}
 		ondelete={() => requestDelete(editing, editingGroup.length ? editingGroup : [editing.id])}
 		onpromote={() => send({ op: 'promote', id: editing.id })}
+		onaddgroup={editing.kind === 'group' && depthOf(items, editing.id) < MAX_GROUP_DEPTH ? () => { const id = editing.id; closeEditor(); addGroup(id); } : undefined}
 		onsync={() => (editingGroup.length ? editingGroup : [editing.id]).forEach((id) => send({ op: 'syncTemplate', id }))}
 		onclose={closeEditor}
 	/>

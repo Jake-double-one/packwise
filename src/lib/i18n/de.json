@@ -943,5 +943,7 @@
 	"template.structure_hint": "Einrücken schiebt die Kategorie in die Kategorie direkt darüber – bis zu drei Ebenen sind möglich.",
 	"template.to_item_blocked": "Nur eine leere Kategorie lässt sich in einen Artikel umwandeln. Einrücken schiebt sie in die Kategorie direkt darüber.",
 	"template.err.not_empty": "Nur eine leere Kategorie lässt sich in einen Artikel umwandeln.",
-	"info.weather_needs_dates": "Das Wetter erscheint, sobald die Reise ein Datum hat."
+	"info.weather_needs_dates": "Das Wetter erscheint, sobald die Reise ein Datum hat.",
+	"trip.add_group": "Als Kategorie anlegen",
+	"trip.new_group": "Name der neuen Kategorie"
 }

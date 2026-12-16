@@ -943,5 +943,7 @@
 	"template.structure_hint": "Indent moves the category into the category right above it – up to three levels are possible.",
 	"template.to_item_blocked": "Only an empty category can be turned into an item. Indent moves it into the category right above it.",
 	"template.err.not_empty": "Only an empty category can be turned into an item.",
-	"info.weather_needs_dates": "The weather appears once the trip has dates."
+	"info.weather_needs_dates": "The weather appears once the trip has dates.",
+	"trip.add_group": "Add as a category",
+	"trip.new_group": "Name of the new category"
 }
