@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+  # Every Monday night: build :latest again from main, so that security fixes of the Node base
+  # image (node:26-alpine) reach the published image without waiting for the next code change.
+  # With an unchanged base image the layers come from the build cache.
+  schedule:
+    - cron: '41 3 * * 1'
 
 permissions:
   contents: read
@@ -14,6 +19,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,6 +35,8 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # the emulated arm64 build has hung once; fail instead of waiting six hours
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
@@ -56,6 +64,8 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # always ask the registry for the current base image – the cache must not keep an old one
+          pull: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
