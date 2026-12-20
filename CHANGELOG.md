@@ -33,6 +33,7 @@ All notable changes to Packwise. Docker images: `ghcr.io/jake-double-one/packwis
 
 ### Security
 
+- **Node.js 26.15.1 in the image**: fixes a critical memory corruption in `JSON.parse()` (CVE-2026-143945) that affects every earlier Node.js 26 release – malformed JSON sent to the server could crash it and, under some conditions, run code. Images built before 17 December 2026 carry an affected version: pull the new image and recreate the container.
 - **Dependencies brought up to date**: SvelteKit 3.2.0 and adapter-node 6.0.2 (closing two advisories about requests that could crash the Node server), Svelte 5.57.3, Vite 8.3.8, Vitest 5.1, nodemailer 10.6 and web-push 4 (now an ES module; same wire format), plus `github/codeql-action` v4 in the audit workflow. TypeScript stays on 6 – SvelteKit does not run with TypeScript 7 yet.
 - **Dependency audit**: a weekly GitHub workflow runs `npm audit` for the shipped packages and a Trivy scan of the built image (Alpine base and node_modules), with results under *Security → Code scanning*; Dependabot opens weekly update PRs for npm packages, GitHub Actions and the Node base image.
 - **Security headers and a Content-Security-Policy** on every page (own scripts and assets only, OpenStreetMap iframe, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policy).
